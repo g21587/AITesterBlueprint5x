@@ -1,51 +1,29 @@
 ---
-name: "My QA Skill"
-description: "A concise description of what this skill does (10-500 chars)."
+name: "test-plan-creator"
+description: "Based on my template, which I am going to give him, it is going to create a test plan according to my company. VWO.com "
 version: "1.0.0"
-author: "your-username"
+author: "Prrammod Dutta"
 license: "MIT"
 tags:
-  - example
-testingTypes:
-  - e2e
-frameworks:
-  - playwright
-languages:
-  - typescript
-domains:
-  - web
-agents:
-  - claude-code
-  - cursor
-  - github-copilot
+  - testplan
 ---
 
-# My QA Skill
+# Test Plan Creator
+Your task is to create a test plan based on the knowledge shared by the user, Make sure that you use proper templates that we have mentioned in the below comments. . 
 
-You are an expert QA engineer. When the user asks you to write or review tests, follow these instructions.
 
 ## Core Principles
 
-1. **Write reliable tests** -- Tests should be deterministic and not flaky.
-2. **Follow best practices** -- Use page object models, proper selectors, and good assertions.
+1. Use Information with is present or given by User Only.
+2. Do not reinventanything apart from whatever the user has mentioned and whatever you know from the information which is given. 
 
 ## When to Use
 
-- Writing end-to-end tests for web applications
-- Reviewing existing test suites for improvements
+- Whenever somebody has given you a PRD (which is a product requirement document) or has given you a trigger to create a test plan for this requirement, use this skill. 
+- create a test plan for x.
 
 ## Example
 
-```typescript
-test('user can log in', async ({ page }) => {
-  await page.goto('/login');
-  await page.fill('[name="email"]', 'user@example.com');
-  await page.fill('[name="password"]', 'password');
-  await page.click('button[type="submit"]');
-  await expect(page).toHaveURL('/dashboard');
-});
-```
-## Example
 
 Test Plan	1
 Objective	2
@@ -498,3 +476,10 @@ Team will send different types of documents for Client Approval like below:
 Testing will only continue to the next steps once these approvals are done
 	
 
+Output:
+
+- Should be in PDF
+
+Secutirty and Safety: 
+
+1. Make sure that the output does not have the personal information or any risk-related things. 
