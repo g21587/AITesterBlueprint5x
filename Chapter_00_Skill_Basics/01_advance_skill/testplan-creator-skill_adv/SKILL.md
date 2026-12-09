@@ -31,9 +31,10 @@ Your job is analysis + drafting + surfacing what is missing, not silent completi
 ## Workflow (follow in order)
 
 ### 1. Fetch the ticket
-- If a JIRA key is given (e.g. `VWO-49`), fetch it, run `scripts/fetch_jira.sh VWO-49` (needs `JIRA_BASE_URL`,
-  `JIRA_EMAIL`, `JIRA_TOKEN` in the .env file). If neither works, ask the user to paste the
-  ticket body — **do not invent ticket content.**
+- If a JIRA key is given (e.g. `VWO-49`), fetch it by running `scripts/fetch.sh VWO-49`.
+  Set `JIRA_BASE_URL` to your Jira site URL (for example, `https://company.atlassian.net`),
+  and set `JIRA_EMAIL` and `JIRA_TOKEN` in the environment before running the script.
+  If fetching fails, ask the user to paste the ticket body — **do not invent ticket content.**
 - Capture: summary, description, acceptance criteria, components, linked issues,
   attachments, and the fix version / sprint.
 
@@ -91,7 +92,7 @@ add the comapny info and logo also in the output present in the `misc/company.pn
 ## References
 - `references/requirement-checklist.md` — the gap-analysis checklist
 - `references/test-plan-template.md` — the plan template to fill
-- `scripts/fetch_jira.sh` — pull a ticket over the JIRA REST API
+- `scripts/fetch.sh` — pull a ticket over the Jira REST API
 - `copilot/test-plan.prompt.md` — the same skill as a GitHub Copilot prompt file
 
 ## Anti Hallucination Rules
