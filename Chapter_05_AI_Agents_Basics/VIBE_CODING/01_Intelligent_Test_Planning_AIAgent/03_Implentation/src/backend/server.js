@@ -10,8 +10,8 @@ const port = Number(process.env.PORT) || 3001;
 const repoEnv = path.resolve(here, "../../../../../../.env");
 
 // Load the repository-root .env without placing secrets in frontend assets.
-config({ path: repoEnv });
-const template = readFileSync(path.resolve(here, "../../../02_Plan/TestPlan_Template.md"), "utf8");
+if (!process.env.VERCEL) config({ path: repoEnv });
+const template = readFileSync(path.resolve(here, "TestPlan_Template.md"), "utf8");
 
 app.use(express.json({ limit: "20kb" }));
 
@@ -71,6 +71,9 @@ async function fetchGroq(pathname, init = {}) {
 }
 
 function ollamaBaseUrl() {
+  if (process.env.VERCEL) {
+    throw new Error("Ollama is not available on Vercel. Choose Groq instead.");
+  }
   if (!process.env.OLLAMA_BASE_URL) {
     throw new Error("Ollama is not configured. Set OLLAMA_BASE_URL in the repository .env.");
   }
@@ -87,9 +90,10 @@ function ollamaBaseUrl() {
 }
 
 async function fetchOllama(pathname, init = {}) {
+  const baseUrl = ollamaBaseUrl();
   let response;
   try {
-    response = await fetch(`${ollamaBaseUrl()}${pathname}`, {
+    response = await fetch(`${baseUrl}${pathname}`, {
       ...init,
       headers: { Accept: "application/json", "Content-Type": "application/json", ...init.headers },
       signal: AbortSignal.timeout(init.method === "POST" ? 120000 : 15000)
@@ -137,7 +141,8 @@ app.get("/api/status", (_req, res) => {
   res.json({
     jiraConfigured: jiraConfigured(),
     groqConfigured: Boolean(process.env.GROQ_API_KEY),
-    ollamaConfigured: Boolean(process.env.OLLAMA_BASE_URL)
+    ollamaConfigured: !process.env.VERCEL && Boolean(process.env.OLLAMA_BASE_URL),
+    vercel: Boolean(process.env.VERCEL)
   });
 });
 
@@ -226,18 +231,27 @@ app.post("/api/plan", async (req, res, next) => {
 });
 
 app.use((error, _req, res, _next) => {
-  const unavailable = ["Jira configuration", "Groq is not configured", "Ollama is not configured"]
+  const unavailable = [
+    "Jira configuration",
+    "Groq is not configured",
+    "Ollama is not configured",
+    "Ollama is not available on Vercel"
+  ]
     .some((prefix) => error.message.startsWith(prefix));
   const status = unavailable ? 503 : 502;
   res.status(status).json({ error: error.message || "The request could not be completed." });
 });
 
-if (process.env.NODE_ENV === "production") {
+if (process.env.NODE_ENV === "production" && !process.env.VERCEL) {
   const dist = path.resolve(here, "../../dist");
   app.use(express.static(dist));
   app.use((_req, res) => res.sendFile(path.join(dist, "index.html")));
 }
 
-app.listen(port, "127.0.0.1", () => {
-  console.log(`Test Plan Creator API listening on http://127.0.0.1:${port}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(port, "127.0.0.1", () => {
+    console.log(`Test Plan Creator API listening on http://127.0.0.1:${port}`);
+  });
+}
+
+export default app;

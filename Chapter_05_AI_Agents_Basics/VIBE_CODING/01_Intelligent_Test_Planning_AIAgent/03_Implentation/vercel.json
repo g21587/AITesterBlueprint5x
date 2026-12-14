@@ -1,0 +1,24 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/status.js": {
+      "includeFiles": "src/backend/TestPlan_Template.md"
+    },
+    "api/test-jira.js": {
+      "includeFiles": "src/backend/TestPlan_Template.md"
+    },
+    "api/ai/models.js": {
+      "includeFiles": "src/backend/TestPlan_Template.md"
+    },
+    "api/ollama/models.js": {
+      "includeFiles": "src/backend/TestPlan_Template.md"
+    },
+    "api/plan.js": {
+      "includeFiles": "src/backend/TestPlan_Template.md",
+      "maxDuration": 60
+    }
+  }
+}

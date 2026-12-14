@@ -159,7 +159,7 @@ function App() {
               </div>
               <div className="provider-picker" role="group" aria-label="AI provider">
                 <button type="button" className={provider === "groq" ? "selected" : ""} aria-pressed={provider === "groq"} onClick={() => chooseProvider("groq")}>Groq</button>
-                <button type="button" className={provider === "ollama" ? "selected" : ""} aria-pressed={provider === "ollama"} onClick={() => chooseProvider("ollama")}>Ollama</button>
+                <button type="button" className={provider === "ollama" ? "selected" : ""} aria-pressed={provider === "ollama"} onClick={() => chooseProvider("ollama")} disabled={!status?.ollamaConfigured}>Ollama</button>
               </div>
               <div className="status-row">
                 <span>{provider === "ollama" ? "Local Ollama server" : "Groq API key"}</span>
@@ -188,7 +188,13 @@ function App() {
                   </select>
                 </label>
               )}
-              {provider === "ollama" && <p className="hint">Ollama runs locally at the URL set in the repository .env.</p>}
+              {provider === "ollama" && (
+                <p className="hint">
+                  {status?.vercel
+                    ? "Ollama on your Mac cannot be reached from Vercel. Use Groq for the deployed app."
+                    : "Ollama runs locally at the URL set in the repository .env."}
+                </p>
+              )}
             </article>
           </div>
           {error && <p className="notice error" role="alert">{error}</p>}

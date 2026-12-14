@@ -22,3 +22,14 @@ Test the Jira connection and the selected AI provider in Settings, choose one of
 For Ollama, the complete test-plan instructions and template are sent as the system message, with a 16,384-token context and up to 4,096 output tokens.
 
 Verified locally: frontend build, API startup, configuration status, input validation, model discovery, and a `llama3.1:8b` prompt test with a mock issue. Live Jira retrieval and Groq generation were not exercised.
+
+## Deploy to Vercel
+
+Set the Vercel **Root Directory** to `Chapter_05_AI_Agents_Basics/VIBE_CODING/01_Intelligent_Test_Planning_AIAgent/03_Implentation`. Vercel builds the Vite frontend from `npm run build` and serves the API routes as Node.js Functions. Add these environment variables in the Vercel project settings:
+
+- `JIRA_BASE_URL`
+- `JIRA_EMAIL`
+- `JIRA_TOKEN`
+- `GROQ_API_KEY`
+
+Do not add `OLLAMA_BASE_URL` to Vercel; Ollama on your Mac is not reachable there. The deployed app uses Groq. Add the values in Vercel's Environment Variables settings, not in a committed file.
