@@ -155,6 +155,11 @@ function DraftDocument({ result, tab }) {
         </div>
       </header>
       {exportNote && <p className="notice warning" role="status">{exportNote}</p>}
+      {result.fellBack && (
+        <p className="notice" role="status">
+          The selected Groq model was over its per-minute limit, so this draft was written by {result.model}.
+        </p>
+      )}
       {result.complete === false && (
         <p className="notice warning" role="status">
           This draft is incomplete: the AI ran out of room before finishing. Try again, or choose a model with a larger output limit in Settings.
@@ -201,11 +206,72 @@ const TABS = [
 
 const emptyByTab = () => Object.fromEntries(TABS.map((tab) => [tab.kind, ""]));
 
+// AI choice: saved in this browser when picked in Settings; otherwise a ready-to-use default.
+const AI_CHOICE_KEY = "testPlanStudio.aiChoice";
+const DEFAULT_PROVIDER = "groq";
+const DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b";
+const BACKUP_GROQ_MODEL = "openai/gpt-oss-120b";
+const NOT_FOR_WRITING = /whisper|tts|playai|orpheus|guard/i; // speech and safety models can't write a draft
+
+function readSavedChoice() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(AI_CHOICE_KEY));
+    if ((saved?.provider === "groq" || saved?.provider === "ollama") && typeof saved.model === "string" && saved.model) return saved;
+  } catch {
+    // Storage blocked or unreadable: fall back to the default.
+  }
+  return null;
+}
+
+function saveChoice(provider, model) {
+  try {
+    if (model) localStorage.setItem(AI_CHOICE_KEY, JSON.stringify({ provider, model }));
+  } catch {
+    // Storage blocked (e.g. private mode): the choice still works for this visit.
+  }
+}
+
+// Hide speech and safety models from the list (keep the full list if that would leave nothing).
+function writingModels(models) {
+  const usable = models.filter((name) => !NOT_FOR_WRITING.test(name));
+  return usable.length ? usable : models;
+}
+
+// The first preferred model that is available, otherwise the first model that can write text.
+function pickModel(models, preferred = []) {
+  const match = preferred.find((name) => name && models.includes(name));
+  return match || models.find((name) => !NOT_FOR_WRITING.test(name)) || models[0] || "";
+}
+
+const groqPreference = (current) => [current, DEFAULT_GROQ_MODEL, BACKUP_GROQ_MODEL];
+
+const modelsEndpoint = (provider) => (provider === "ollama" ? "/api/ollama/models" : "/api/ai/models");
+
 async function request(path, options) {
   const response = await fetch(path, options);
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Request failed.");
   return data;
+}
+
+// Decides which provider and model to start with, without any clicks in Settings:
+// 1. the choice saved in this browser, if that provider answers and still has the model;
+// 2. otherwise Groq with openai/gpt-oss-20b, then openai/gpt-oss-120b, then the first model that can write.
+async function chooseStartingModel(status) {
+  const saved = readSavedChoice();
+  if (saved && (saved.provider === "ollama" ? status.ollamaConfigured : status.groqConfigured)) {
+    try {
+      const list = writingModels((await request(modelsEndpoint(saved.provider))).models);
+      if (list.includes(saved.model)) return { provider: saved.provider, model: saved.model, models: list };
+    } catch {
+      // Saved provider not reachable (for example Ollama is not running): use the default below.
+    }
+  }
+  if (!status.groqConfigured) throw new Error("Groq is not configured on the server. Open Settings to choose a provider and model.");
+  const list = writingModels((await request(modelsEndpoint("groq"))).models);
+  const model = pickModel(list, groqPreference());
+  if (!model) throw new Error("Groq has no models available right now. Open Settings to choose a provider and model.");
+  return { provider: "groq", model, models: list };
 }
 
 function GearIcon() {
@@ -224,18 +290,40 @@ function App() {
   const [results, setResults] = useState(() => Object.fromEntries(TABS.map((tab) => [tab.kind, null])));
   const [tabErrors, setTabErrors] = useState(emptyByTab);
   const [model, setModel] = useState("");
-  const [provider, setProvider] = useState("groq");
+  const [provider, setProvider] = useState(DEFAULT_PROVIDER);
   const [status, setStatus] = useState(null);
   const [models, setModels] = useState([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [setup, setSetup] = useState("loading"); // loading | ready | failed
 
   const tab = TABS.find((item) => item.kind === activeKind);
   const result = results[activeKind];
   const tabError = tabErrors[activeKind];
 
+  // Makes sure a provider and model are set, picking the saved choice or the default if needed.
+  async function ensureModel() {
+    if (model) return { provider, model };
+    setSetup("loading");
+    try {
+      const currentStatus = status || await request("/api/status");
+      setStatus(currentStatus);
+      const choice = await chooseStartingModel(currentStatus);
+      setProvider(choice.provider);
+      setModels(choice.models);
+      setModel(choice.model);
+      setSetup("ready");
+      return choice;
+    } catch (err) {
+      setSetup("failed");
+      throw err;
+    }
+  }
+
+  // First visit or reload: pick the model straight away, so nobody has to open Settings.
   useEffect(() => {
-    request("/api/status").then(setStatus).catch((err) => setError(err.message));
+    ensureModel().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function chooseProvider(nextProvider) {
@@ -245,14 +333,22 @@ function App() {
     setError("");
   }
 
+  function chooseModel(nextModel) {
+    setModel(nextModel);
+    saveChoice(provider, nextModel);
+  }
+
   async function loadModels() {
     setBusy("models");
     setError("");
     try {
-      const endpoint = provider === "ollama" ? "/api/ollama/models" : "/api/ai/models";
-      const found = await request(endpoint);
-      setModels(found.models);
-      setModel(found.models[0] || "");
+      const found = await request(modelsEndpoint(provider));
+      const list = writingModels(found.models);
+      const chosen = pickModel(list, provider === "groq" ? groqPreference(model) : [model]);
+      setModels(list);
+      setModel(chosen);
+      saveChoice(provider, chosen);
+      setSetup(chosen ? "ready" : "failed");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -281,10 +377,12 @@ function App() {
     setTabErrors((current) => ({ ...current, [kind]: "" }));
     setResults((current) => ({ ...current, [kind]: null }));
     try {
+      // If no model is set yet (still loading, or the first try failed), pick one now.
+      const choice = await ensureModel();
       const output = await request("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind, issueKey: issueKeys[kind], model, provider })
+        body: JSON.stringify({ kind, issueKey: issueKeys[kind], model: choice.model, provider: choice.provider })
       });
       setResults((current) => ({ ...current, [kind]: output }));
     } catch (err) {
@@ -343,14 +441,16 @@ function App() {
                     onChange={(event) => setIssueKeys((current) => ({ ...current, [activeKind]: event.target.value }))}
                     required
                   />
-                  <button className="primary-button" disabled={Boolean(busy) || !model}>
+                  <button className="primary-button" disabled={Boolean(busy)}>
                     {busy === activeKind ? "Creating…" : tab.button}
                   </button>
                 </div>
                 {model ? (
-                  <p className="hint">Using {provider === "ollama" ? "Ollama" : "Groq"} · {model}</p>
+                  <p className="hint">Using {provider === "ollama" ? "Ollama" : "Groq"} · {model} · change in Settings</p>
+                ) : setup === "loading" ? (
+                  <p className="hint">Connecting to the AI model…</p>
                 ) : (
-                  <p className="hint">Choose an AI provider and model in Settings to get started.</p>
+                  <p className="hint">Could not pick an AI model automatically. Open Settings to choose a provider and model.</p>
                 )}
               </form>
 
@@ -412,7 +512,7 @@ function App() {
                 {models.length > 0 && (
                   <label className="model-select">
                     Model
-                    <select value={model} onChange={(event) => setModel(event.target.value)}>
+                    <select value={model} onChange={(event) => chooseModel(event.target.value)}>
                       {models.map((item) => <option key={item} value={item}>{item}</option>)}
                     </select>
                   </label>

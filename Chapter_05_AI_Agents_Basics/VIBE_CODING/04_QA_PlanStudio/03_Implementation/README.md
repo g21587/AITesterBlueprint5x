@@ -17,7 +17,7 @@ For production, run `npm run build` then `npm start`; the app is served at http:
 
 ## Use
 
-1. Open **Settings**: test the Jira connection, choose Groq or Ollama, and select a model.
+1. Nothing to set up on a new device: the app starts with **Groq · `openai/gpt-oss-20b`** (backup: `openai/gpt-oss-120b`, then the first available Groq model). To change it, open **Settings**, choose Groq or Ollama, and select a model; that choice is saved in this browser and used next time. If the saved choice stops working (for example Ollama is not running), the app falls back to the Groq default. Pressing a Create button before a model is picked picks one first. Speech and safety models are hidden from the list.
 2. Pick a tab, enter an issue key (for example `KAN-1`), and press the button.
 3. Read the draft. Use **Open in Jira** to check the source.
 4. **Copy** puts the full draft (Markdown) on the clipboard. **Export** opens a menu: Markdown (`.md`), Word (`.docx`), Excel (`.xlsx`), or PDF (`.pdf`), named like `KAN-1_Test_Plan.docx`.
@@ -36,6 +36,8 @@ Each tab keeps its own issue key and result. One request runs at a time.
 | Server (Jira + AI) | `src/backend/server.js` |
 | Templates | `src/backend/templates/` (copies of the ones in `../02_Plan/`) |
 | Vercel functions | `api/` |
+
+**Groq free plan:** each Groq model allows about 8,000 tokens per minute, and one draft for a long ticket uses most of that. The server sends the Jira text compactly (Jira's rich text is converted to plain Markdown-like text; every word, list, table and link is kept), asks `gpt-oss` models for short reasoning, and if the chosen model is over its limit it retries once with the other `gpt-oss` model (`openai/gpt-oss-20b` ↔ `openai/gpt-oss-120b`). The page says when that happened. If both are busy, wait about a minute.
 
 The page sends `POST /api/generate` with `kind` = `plan`, `strategy`, or `cases`. The server picks the matching template, fetches the Jira issue, and asks the chosen AI provider (temperature 0). Jira text is treated as data, never as instructions. No Jira write operations are performed.
 
