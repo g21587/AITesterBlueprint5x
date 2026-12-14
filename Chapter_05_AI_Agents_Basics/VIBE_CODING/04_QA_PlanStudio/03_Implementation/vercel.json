@@ -1,0 +1,24 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/status.js": {
+      "includeFiles": "src/backend/templates/**"
+    },
+    "api/test-jira.js": {
+      "includeFiles": "src/backend/templates/**"
+    },
+    "api/ai/models.js": {
+      "includeFiles": "src/backend/templates/**"
+    },
+    "api/ollama/models.js": {
+      "includeFiles": "src/backend/templates/**"
+    },
+    "api/generate.js": {
+      "includeFiles": "src/backend/templates/**",
+      "maxDuration": 60
+    }
+  }
+}
