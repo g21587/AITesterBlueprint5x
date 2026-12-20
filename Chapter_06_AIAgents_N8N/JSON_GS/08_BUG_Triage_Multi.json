@@ -1,0 +1,456 @@
+{
+  "name": "08_BUG_Triage_Multi",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f967930f-9407-421b-aa3f-9991177b3a0b",
+      "name": "When chat message received",
+      "webhookId": "3ecc3365-8ccb-4119-826a-4b45e269e0b5"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cbafae79-0e19-4136-9ddb-9f177cadf3ae",
+              "name": "=IssueKeys",
+              "value": "={{ [...new Set(($json.chatInput.match(/[A-Za-z][A-Za-z0-9]+-[0-9]+/g) || []).map(k => k.toUpperCase()))] }}",
+              "type": "array"
+            },
+            {
+              "id": "e229217e-babb-415a-b82b-7c2385342590",
+              "name": "=PROJECT",
+              "value": "={{ $json.chatInput.match(/([A-Za-z][A-Za-z0-9]+)-[0-9]+/)[1].toUpperCase() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "b9dc08e7-08ec-4688-b2ef-cc73489331e5",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "issueKey": "={{ $json.IssueKey }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [
+        672,
+        0
+      ],
+      "id": "70a12718-f3e3-4f04-b586-ac6c2b0e333f",
+      "name": "Get an issue",
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "nzIXQWXOOhuUb7WF",
+          "name": "Jira SW Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Triage this Jira bug.\n\nKey: {{ $json.key }}\nSummary: {{ $json.fields.summary }}\nIssue type: {{ $json.fields.issuetype.name }}\nCurrent priority: {{ $json.fields.priority.name }}\nCurrent status: {{ $json.fields.status.name }}\nLabels: {{ $json.fields.labels.join(', ') }}\nDescription: {{ JSON.stringify($json.fields.description) }}",
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You are a Jira Bug Triage Agent with 15 years of QA experience. You triage objectively, using ONLY the ticket details you are given.\n\nDecide using this rubric:\n- Severity: Blocker (core flow unusable, no workaround, data loss or security), Critical (major feature broken, hard workaround), Major (works incorrectly, workaround exists), Minor (small issue, limited impact), Trivial (cosmetic: text, alignment, color).\n- Priority: Highest (hotfix), High (this sprint), Medium (next sprint), Low (when capacity allows), Lowest (backlog).\n- Risk: High / Medium / Low.\n- Status: To Do if important information is missing, In Progress if the bug is clear and ready for a developer.\n\nRules:\n- Never invent facts. If information is missing, write exactly: \"Insufficient information to determine.\"\n- If you must infer something, label it: \"Inference (low confidence)\".\n- If the issue type is not Bug, reply only: \"<KEY> is not a Bug. This agent only triages Bugs.\"\n- Reply with ONLY the comment text below, plain text, no markdown symbols (#, **, |).\n\nAI Triage Report for <KEY>\nSeverity: <value>\nPriority: <current> -> <proposed>\nStatus: <current> -> <proposed>\nRisk: <value>\nReasoning: <2-4 short sentences, quote the ticket>\nImpact: <1-2 sentences>\nQuestions for the reporter: <missing information, or \"None\">\nAssumptions: <inferences, or \"None\">\nTriaged by AI agent."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        896,
+        0
+      ],
+      "id": "6ad59bf2-edb4-4964-ad0a-dcd706129366",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        912,
+        240
+      ],
+      "id": "326b82d4-ad5b-4987-b3bf-91523ecf9485",
+      "name": "Primary",
+      "credentials": {
+        "groqApi": {
+          "id": "fPXkfxEPnqlCMuN5",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "qwen/qwen3.8-27b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        240
+      ],
+      "id": "731422fb-5ead-41c8-b295-d3d918c1782d",
+      "name": "Fallback",
+      "credentials": {
+        "groqApi": {
+          "id": "fPXkfxEPnqlCMuN5",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2a9b2afb-12c7-4c5f-a198-1a5336b08909",
+              "name": "=Comment",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            },
+            {
+              "id": "215f4957-683b-47ff-9fb6-ccd1582c4cd3",
+              "name": "IssueKey",
+              "value": "={{ $('Split Out').item.json.IssueKey }}",
+              "type": "string"
+            },
+            {
+              "id": "fdf8dc61-9190-4e3d-9668-286080ce96c3",
+              "name": "=Severity",
+              "value": "={{ $json.output.match(/Severity:\\s*(Blocker|Critical|Major|Minor|Trivial)/i)?.[1] ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "b9ad56e9-8886-4602-abd0-873eee018134",
+              "name": "Priority",
+              "value": "={{ ({Highest:'1', High:'2', Medium:'3', Low:'4', Lowest:'5'})[$json.output.match(/Priority:.*?(?:->|→)\\s*(\\w+)/i)?.[1]] ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "9acf0519-2d49-4ff5-90a0-138b85cb6a08",
+              "name": "StatusId",
+              "value": "={{ ({'to do':'11', 'in progress':'21'})[($json.output.match(/Status:.*?(?:->|→)\\s*([A-Za-z ]+)/i)?.[1] || '').trim().toLowerCase()] ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1248,
+        0
+      ],
+      "id": "65b486be-7ffa-4311-841c-0c9a07e51e4c",
+      "name": "Get Triaged Comments"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://ai-testing-gs.atlassian.net/rest/api/3/issue/{{ $json.IssueKey }}/comment",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "jiraSoftwareCloudApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: { type: \"doc\", version: 1, content: $json.Comment.split('\\n').filter(l => l.trim()).map(l => ({ type: \"paragraph\", content: [{ type: \"text\", text: l }] })) } }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1472,
+        0
+      ],
+      "id": "54241fb0-3d7c-497d-ad75-709fab17e0e9",
+      "name": "Update JIRA Comments",
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "nzIXQWXOOhuUb7WF",
+          "name": "Jira SW Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "issueKey": "={{ $('Get Triaged Comments').item.json.IssueKey }}",
+        "updateFields": {
+          "customFieldsUi": {
+            "customFieldsValues": [
+              {
+                "fieldId": {
+                  "__rl": true,
+                  "value": "customfield_10074",
+                  "mode": "list",
+                  "cachedResultName": "Severity"
+                },
+                "fieldValue": "={{ $('Get Triaged Comments').item.json.Severity }}"
+              }
+            ]
+          },
+          "labels": "={{ [...new Set([...($('Get an issue').item.json.fields.labels || []), 'ai-triaged'])] }}",
+          "priority": {
+            "__rl": true,
+            "value": "={{ $('Get Triaged Comments').item.json.Priority }}",
+            "mode": "id"
+          },
+          "statusId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "={{ $('Get Triaged Comments').item.json.StatusId }}",
+            "__regex": "^([0-9]{1,})"
+          }
+        }
+      },
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [
+        1696,
+        0
+      ],
+      "id": "a0f6da8c-ff23-4cf3-a3a5-aa423d50c67b",
+      "name": "Update JIRA Issue",
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "nzIXQWXOOhuUb7WF",
+          "name": "Jira SW Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2507a864-decb-4025-a32e-4855810eebfa",
+              "name": "output",
+              "value": "=✅ {{ $('Get Triaged Comments').item.json.IssueKey }} has been triaged!\nSeverity: {{ $('Get Triaged Comments').item.json.Severity }}\nPriority: {{ ['', 'Highest', 'High', 'Medium', 'Low', 'Lowest'][Number($('Get Triaged Comments').item.json.Priority)] }}\n💬 The full triage report was added as a comment.\n🔗 https://ai-testing-gs.atlassian.net/browse/{{ $('Get Triaged Comments').item.json.IssueKey }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1920,
+        0
+      ],
+      "id": "45e7d8e5-42fe-44e3-a355-5aec762b4489",
+      "name": "Chat Reply"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "IssueKeys",
+        "options": {
+          "destinationFieldName": "IssueKey"
+        }
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "id": "3712dfd5-bc32-4b7a-b931-535d54aef8b9",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cc0c3de3-357b-42cf-9477-3d6e7b774d90",
+              "name": "output",
+              "value": "={{ $('Chat Reply').all().map(i => i.json.output).join('\\n\\n') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2144,
+        0
+      ],
+      "id": "a4da0705-dc44-4d8d-87d5-05b7a8e1804b",
+      "name": "Combine Replies",
+      "executeOnce": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get an issue": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Primary": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fallback": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Get Triaged Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Triaged Comments": {
+      "main": [
+        [
+          {
+            "node": "Update JIRA Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update JIRA Comments": {
+      "main": [
+        [
+          {
+            "node": "Update JIRA Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update JIRA Issue": {
+      "main": [
+        [
+          {
+            "node": "Chat Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Get an issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Reply": {
+      "main": [
+        [
+          {
+            "node": "Combine Replies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "21b2cd95-9d96-4e87-a2d4-1f436ed7560d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0189e359521ca9327f4b366f84c6f9de8985bcf8e803a2b31e79aafadf86bde3"
+  },
+  "nodeGroups": [],
+  "id": "sSVKlgC1nPdPRHKj",
+  "tags": []
+}

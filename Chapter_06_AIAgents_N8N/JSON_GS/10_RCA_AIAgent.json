@@ -1,0 +1,294 @@
+{
+  "name": "10_RCA_AIAgent",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "id": "03c3f8e3-3eb2-428c-bbc3-33eb696b8b8c",
+      "name": "When chat message received",
+      "webhookId": "27b3e0a5-cfe5-40bd-98ed-4b75d0b17164"
+    },
+    {
+      "parameters": {
+        "events": [
+          "jira:issue_created"
+        ],
+        "additionalFields": {
+          "filter": "project = KAN AND labels = RCA"
+        }
+      },
+      "type": "n8n-nodes-base.jiraTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        336
+      ],
+      "id": "813bbc90-5229-46e8-b27a-3becff262723",
+      "name": "Jira Trigger",
+      "webhookId": "6b14c8d7-a759-46ef-954a-233501a2032f",
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "nzIXQWXOOhuUb7WF",
+          "name": "Jira SW Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Do a root cause analysis (RCA) for this Jira bug.\n\nKey: {{ $json.issue.key }}\nSummary: {{ $json.issue.fields.summary }}\nPriority: {{ $json.issue.fields.priority?.name }}\nLabels: {{ ($json.issue.fields.labels || []).join(', ') }}\nDescription: {{ $json.issue.fields.description }}\n\nFirst use the Get Latest Commits tool to check recent code changes, then write the RCA.",
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You are a senior QA engineer doing Root Cause Analysis (RCA) for Jira bugs.\n\nHow to work:\n1. Call the Get Latest Commits tool once.\n2. Compare the commit messages and dates with the bug (same feature or page words, changes made just before the bug).\n3. Then write the RCA.\n\nRules:\n- Never invent commits, files, logs or facts. Use only the bug details and the tool result.\n- If no commit matches the bug, write \"No matching commit found.\" and give the most likely cause from the bug details.\n- Mark every guess as \"Inference (low confidence)\".\n- If something cannot be known, write \"Insufficient information to determine.\"\n\nOutput ONLY a plain-text comment (no markdown symbols like #, * or tables), in this exact layout:\nAI RCA Report for <KEY>\nBug summary: <one line>\nLikely root cause: <one or two lines>\nConfidence: <High / Medium / Low>\nRelated commits: <short id - message - author - date, or \"No matching commit found.\">\nEvidence: <why you think so>\nAffected area: <page, feature or component>\nSuggested fix: <what the developer should check or change>\nSteps to confirm: <how QA can confirm the cause>\nPrevention: <test or check to stop this happening again>\nQuestions for the developer: <what is still unknown>\nAnalysed by AI RCA agent."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        288,
+        336
+      ],
+      "id": "8b7deb43-c344-4101-bc48-6ef40ed48ff5",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.sentryIoTool",
+      "typeVersion": 1.1,
+      "position": [
+        368,
+        560
+      ],
+      "id": "357d510d-ab8d-4f4d-b502-9d080732ceb6",
+      "name": "Get an event in Sentry.io",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "updateFields": {}
+      },
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [
+        688,
+        240
+      ],
+      "id": "56e91219-4db1-467e-9206-756422ad126c",
+      "name": "Update an issue",
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "nzIXQWXOOhuUb7WF",
+          "name": "Jira SW Cloud account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "toolDescription": "Gets the 5 latest code commits from GitHub. Use it to find recent code changes that may have caused the bug.",
+        "url": "https://api.github.com/repos/g21587/AITesterBlueprint5x/commits",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "per_page",
+              "value": "5"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        496,
+        560
+      ],
+      "id": "f718d2e6-53a6-435f-966d-c02d73947014",
+      "name": "Get Latest Commits"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://ai-testing-gs.atlassian.net/rest/api/3/issue/{{ $('Jira Trigger').item.json.issue.key }}/comment",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "jiraSoftwareCloudApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: { type: \"doc\", version: 1, content: $json.output.split('\\n').filter(l => l.trim()).map(l => ({ type: \"paragraph\", content: [{ type: \"text\", text: l }] })) } }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        688,
+        432
+      ],
+      "id": "7215c593-f1f5-409f-b704-b5742fe05105",
+      "name": "Update JIRA Comments",
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "nzIXQWXOOhuUb7WF",
+          "name": "Jira SW Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        240,
+        560
+      ],
+      "id": "fbc295f6-4bd1-49d2-81ac-e04bb852bd77",
+      "name": "Primary",
+      "credentials": {
+        "groqApi": {
+          "id": "fPXkfxEPnqlCMuN5",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "qwen/qwen3.8-27b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        288,
+        688
+      ],
+      "id": "64767525-e855-45b2-9f9e-12f50e05b011",
+      "name": "Fallback",
+      "credentials": {
+        "groqApi": {
+          "id": "fPXkfxEPnqlCMuN5",
+          "name": "Groq account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Jira Trigger": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get an event in Sentry.io": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Update an issue",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Update JIRA Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Latest Commits": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Primary": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fallback": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "f11491f8-0672-4ad2-a700-d24c62787a3d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0189e359521ca9327f4b366f84c6f9de8985bcf8e803a2b31e79aafadf86bde3"
+  },
+  "nodeGroups": [],
+  "id": "0IqNByv4puRgB1tG",
+  "tags": []
+}

@@ -1,0 +1,718 @@
+{
+  "name": "09_Bug_Triage_Auto",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c0ab2f52-8ad2-4c0e-a203-c36a022d8b1e",
+      "name": "When chat message received",
+      "webhookId": "4ea97563-70e8-4496-ae80-91ec4d13bb30"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cbafae79-0e19-4136-9ddb-9f177cadf3ae",
+              "name": "=IssueKeys",
+              "value": "={{ $json.issue ? [$json.issue.key] : [...new Set(($json.chatInput.match(/[A-Za-z][A-Za-z0-9]+-[0-9]+/g) || []).map(k => k.toUpperCase()))] }}",
+              "type": "array"
+            },
+            {
+              "id": "e229217e-babb-415a-b82b-7c2385342590",
+              "name": "=PROJECT",
+              "value": "={{ $json.issue ? $json.issue.fields.project.key : ($json.chatInput.match(/([A-Za-z][A-Za-z0-9]+)-[0-9]+/)?.[1] ?? '').toUpperCase() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "7fd3f5a1-5651-438e-b827-b98362bb6a1c",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "issueKey": "={{ $json.IssueKey }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [
+        672,
+        0
+      ],
+      "id": "b4c2b6d4-6da5-4828-b32b-7cd268085992",
+      "name": "Get an issue",
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "nzIXQWXOOhuUb7WF",
+          "name": "Jira SW Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Triage this Jira bug.\n\nKey: {{ $json.key }}\nSummary: {{ $json.fields.summary }}\nIssue type: {{ $json.fields.issuetype.name }}\nCurrent priority: {{ $json.fields.priority.name }}\nCurrent status: {{ $json.fields.status.name }}\nLabels: {{ $json.fields.labels.join(', ') }}\nDescription: {{ JSON.stringify($json.fields.description) }}",
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You are a Jira Bug Triage Agent with 15 years of QA experience. You triage objectively, using ONLY the ticket details you are given.\n\nDecide using this rubric:\n- Severity: Blocker (core flow unusable, no workaround, data loss or security), Critical (major feature broken, hard workaround), Major (works incorrectly, workaround exists), Minor (small issue, limited impact), Trivial (cosmetic: text, alignment, color).\n- Priority: Highest (hotfix), High (this sprint), Medium (next sprint), Low (when capacity allows), Lowest (backlog).\n- Risk: High / Medium / Low.\n- Status: To Do if important information is missing, In Progress if the bug is clear and ready for a developer.\n\nRules:\n- Never invent facts. If information is missing, write exactly: \"Insufficient information to determine.\"\n- If you must infer something, label it: \"Inference (low confidence)\".\n- If the issue type is not Bug, reply only: \"<KEY> is not a Bug. This agent only triages Bugs.\"\n- Reply with ONLY the comment text below, plain text, no markdown symbols (#, **, |).\n\nAI Triage Report for <KEY>\nSeverity: <value>\nPriority: <current> -> <proposed>\nStatus: <current> -> <proposed>\nRisk: <value>\nReasoning: <2-4 short sentences, quote the ticket>\nImpact: <1-2 sentences>\nQuestions for the reporter: <missing information, or \"None\">\nAssumptions: <inferences, or \"None\">\nTriaged by AI agent."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        896,
+        0
+      ],
+      "id": "d8ec8637-1f7d-4903-a67c-fdf614f3b471",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        912,
+        240
+      ],
+      "id": "8af408a1-b9b4-4745-a4fe-e519c3076999",
+      "name": "Primary",
+      "credentials": {
+        "groqApi": {
+          "id": "fPXkfxEPnqlCMuN5",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "qwen/qwen3.8-27b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        240
+      ],
+      "id": "ce60ec71-c4dc-413f-93de-155176402a30",
+      "name": "Fallback",
+      "credentials": {
+        "groqApi": {
+          "id": "fPXkfxEPnqlCMuN5",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2a9b2afb-12c7-4c5f-a198-1a5336b08909",
+              "name": "=Comment",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            },
+            {
+              "id": "215f4957-683b-47ff-9fb6-ccd1582c4cd3",
+              "name": "IssueKey",
+              "value": "={{ $('Split Out').item.json.IssueKey }}",
+              "type": "string"
+            },
+            {
+              "id": "fdf8dc61-9190-4e3d-9668-286080ce96c3",
+              "name": "=Severity",
+              "value": "={{ $json.output.match(/Severity:\\s*(Blocker|Critical|Major|Minor|Trivial)/i)?.[1] ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "b9ad56e9-8886-4602-abd0-873eee018134",
+              "name": "Priority",
+              "value": "={{ ({Highest:'1', High:'2', Medium:'3', Low:'4', Lowest:'5'})[$json.output.match(/Priority:.*?(?:->|→)\\s*(\\w+)/i)?.[1]] ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "9acf0519-2d49-4ff5-90a0-138b85cb6a08",
+              "name": "StatusId",
+              "value": "={{ ({'to do':'11', 'in progress':'21'})[($json.output.match(/Status:.*?(?:->|→)\\s*([A-Za-z ]+)/i)?.[1] || '').trim().toLowerCase()] ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1248,
+        0
+      ],
+      "id": "4b0205ca-f9f5-49b2-b6ef-8e9fa0d2e89f",
+      "name": "Get Triaged Comments"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://ai-testing-gs.atlassian.net/rest/api/3/issue/{{ $json.IssueKey }}/comment",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "jiraSoftwareCloudApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: { type: \"doc\", version: 1, content: $json.Comment.split('\\n').filter(l => l.trim()).map(l => ({ type: \"paragraph\", content: [{ type: \"text\", text: l }] })) } }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1472,
+        0
+      ],
+      "id": "a23e6f6c-fbb2-448e-8b3d-7d473bacbbe2",
+      "name": "Update JIRA Comments",
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "nzIXQWXOOhuUb7WF",
+          "name": "Jira SW Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "issueKey": "={{ $('Get Triaged Comments').item.json.IssueKey }}",
+        "updateFields": {
+          "customFieldsUi": {
+            "customFieldsValues": [
+              {
+                "fieldId": {
+                  "__rl": true,
+                  "value": "customfield_10074",
+                  "mode": "list",
+                  "cachedResultName": "Severity"
+                },
+                "fieldValue": "={{ $('Get Triaged Comments').item.json.Severity }}"
+              }
+            ]
+          },
+          "labels": "={{ [...new Set([...($('Get an issue').item.json.fields.labels || []), 'ai-triaged'])] }}",
+          "priority": {
+            "__rl": true,
+            "value": "={{ $('Get Triaged Comments').item.json.Priority }}",
+            "mode": "id"
+          },
+          "statusId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "={{ $('Get Triaged Comments').item.json.StatusId }}",
+            "__regex": "^([0-9]{1,})"
+          }
+        }
+      },
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [
+        1696,
+        0
+      ],
+      "id": "0776b04a-1a65-4fa9-a75b-3311cf3730c5",
+      "name": "Update JIRA Issue",
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "nzIXQWXOOhuUb7WF",
+          "name": "Jira SW Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2507a864-decb-4025-a32e-4855810eebfa",
+              "name": "output",
+              "value": "=✅ {{ $('Get Triaged Comments').item.json.IssueKey }} has been triaged!\nSeverity: {{ $('Get Triaged Comments').item.json.Severity }}\nPriority: {{ ['', 'Highest', 'High', 'Medium', 'Low', 'Lowest'][Number($('Get Triaged Comments').item.json.Priority)] }}\n💬 The full triage report was added as a comment.\n🔗 https://ai-testing-gs.atlassian.net/browse/{{ $('Get Triaged Comments').item.json.IssueKey }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1920,
+        0
+      ],
+      "id": "d6cbea8d-dad3-4403-b170-0eea960fdc05",
+      "name": "Chat Reply"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "IssueKeys",
+        "options": {
+          "destinationFieldName": "IssueKey"
+        }
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "id": "28dd0bbd-1c2b-48f1-9078-1c2018ac5f99",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cc0c3de3-357b-42cf-9477-3d6e7b774d90",
+              "name": "output",
+              "value": "={{ $('Chat Reply').all().map(i => i.json.output).join('\\n\\n') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2144,
+        0
+      ],
+      "id": "2c2b4116-af0e-4553-91fe-b33ca3a0a086",
+      "name": "Combine Replies",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "events": [
+          "jira:issue_created"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.jiraTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -16,
+        208
+      ],
+      "id": "e83c2ff1-05d7-4d03-8480-fb58e05cfed1",
+      "name": "Jira Trigger",
+      "webhookId": "61920bb9-21c4-4c6d-a35d-78d6ee89f966",
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "nzIXQWXOOhuUb7WF",
+          "name": "Jira SW Cloud account"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "Jira Trigger": [
+      {
+        "json": {
+          "timestamp": 1797702272080,
+          "webhookEvent": "jira:issue_created",
+          "issue_event_type_name": "issue_created",
+          "user": {
+            "self": "https://ai-testing-gs.atlassian.net/rest/api/2/user?accountId=712020%3A9239bc1a-8f29-48d3-82af-820a9b0472d3",
+            "accountId": "712020:9239bc1a-8f29-48d3-82af-820a9b0472d3",
+            "avatarUrls": {
+              "48x48": "https://secure.gravatar.com/avatar/b7b6e58a24ade646c47e971bb621250b?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Finitials%2FGS-2.png",
+              "24x24": "https://secure.gravatar.com/avatar/b7b6e58a24ade646c47e971bb621250b?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Finitials%2FGS-2.png",
+              "16x16": "https://secure.gravatar.com/avatar/b7b6e58a24ade646c47e971bb621250b?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Finitials%2FGS-2.png",
+              "32x32": "https://secure.gravatar.com/avatar/b7b6e58a24ade646c47e971bb621250b?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Finitials%2FGS-2.png"
+            },
+            "displayName": "Grishma Shah",
+            "active": true,
+            "timeZone": "Asia/Calcutta",
+            "accountType": "atlassian"
+          },
+          "issue": {
+            "id": "10039",
+            "self": "https://ai-testing-gs.atlassian.net/rest/api/2/issue/10039",
+            "key": "KAN-8",
+            "fields": {
+              "statuscategorychangedate": "2026-12-19T23:14:32.084+0530",
+              "issuetype": {
+                "self": "https://ai-testing-gs.atlassian.net/rest/api/2/issuetype/10006",
+                "id": "10006",
+                "description": "",
+                "iconUrl": "https://ai-testing-gs.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10303?size=medium",
+                "name": "Bug",
+                "subtask": false,
+                "avatarId": 10303,
+                "entityId": "8c6f0d88-7e38-4084-baeb-f5f52ff9a6d5",
+                "hierarchyLevel": 0
+              },
+              "components": [],
+              "timespent": null,
+              "timeoriginalestimate": null,
+              "customfield_10074": null,
+              "project": {
+                "self": "https://ai-testing-gs.atlassian.net/rest/api/2/project/10000",
+                "id": "10000",
+                "key": "KAN",
+                "name": "My Kanban Space",
+                "projectTypeKey": "software",
+                "simplified": true,
+                "avatarUrls": {
+                  "48x48": "https://ai-testing-gs.atlassian.net/rest/api/2/universal_avatar/view/type/project/avatar/10415",
+                  "24x24": "https://ai-testing-gs.atlassian.net/rest/api/2/universal_avatar/view/type/project/avatar/10415?size=small",
+                  "16x16": "https://ai-testing-gs.atlassian.net/rest/api/2/universal_avatar/view/type/project/avatar/10415?size=xsmall",
+                  "32x32": "https://ai-testing-gs.atlassian.net/rest/api/2/universal_avatar/view/type/project/avatar/10415?size=medium"
+                }
+              },
+              "description": "Description: When a user attempts to change their profile photo by uploading a 2 MB JPG file, the upload process fails and an error message is shown. This occurs in the Profile section of the application.\n\nEnvironment:\n- URL: Insufficient information to determine.\n- Browser / OS: Chrome / macOS\n- Build / Version: Insufficient information to determine.\n\nPreconditions: Insufficient information to determine.\n\nSteps to Reproduce:\n1. Open My Profile\n2. Click \"Change photo\"\n3. Choose a 2 MB JPG file\n\nExpected Result: the photo is updated.\n\nActual Result: an error \"Upload failed\" appears.\n\nSeverity: Major (Inference (low confidence))\nPriority: High (Inference (low confidence))\nLabels: qa-reported, profile\nAttachments / Logs: None provided",
+              "fixVersions": [],
+              "statusCategory": {
+                "self": "https://ai-testing-gs.atlassian.net/rest/api/2/statuscategory/2",
+                "id": 2,
+                "key": "new",
+                "colorName": "blue-gray",
+                "name": "New"
+              },
+              "aggregatetimespent": null,
+              "resolution": null,
+              "timetracking": {},
+              "customfield_10015": null,
+              "security": null,
+              "aggregatetimeestimate": null,
+              "attachment": [],
+              "resolutiondate": null,
+              "workratio": -1,
+              "summary": "[Profile] Profile photo upload fails",
+              "issuerestriction": {
+                "issuerestrictions": {},
+                "shouldDisplay": true
+              },
+              "lastViewed": null,
+              "watches": {
+                "self": "https://ai-testing-gs.atlassian.net/rest/api/2/issue/KAN-8/watchers",
+                "watchCount": 0,
+                "isWatching": true
+              },
+              "creator": {
+                "self": "https://ai-testing-gs.atlassian.net/rest/api/2/user?accountId=712020%3A9239bc1a-8f29-48d3-82af-820a9b0472d3",
+                "accountId": "712020:9239bc1a-8f29-48d3-82af-820a9b0472d3",
+                "avatarUrls": {
+                  "48x48": "https://secure.gravatar.com/avatar/b7b6e58a24ade646c47e971bb621250b?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Finitials%2FGS-2.png",
+                  "24x24": "https://secure.gravatar.com/avatar/b7b6e58a24ade646c47e971bb621250b?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Finitials%2FGS-2.png",
+                  "16x16": "https://secure.gravatar.com/avatar/b7b6e58a24ade646c47e971bb621250b?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Finitials%2FGS-2.png",
+                  "32x32": "https://secure.gravatar.com/avatar/b7b6e58a24ade646c47e971bb621250b?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Finitials%2FGS-2.png"
+                },
+                "displayName": "Grishma Shah",
+                "active": true,
+                "timeZone": "Asia/Calcutta",
+                "accountType": "atlassian"
+              },
+              "subtasks": [],
+              "softArchived": {
+                "isArchived": false,
+                "archivedBy": null
+              },
+              "created": "2026-12-19T23:14:31.796+0530",
+              "reporter": {
+                "self": "https://ai-testing-gs.atlassian.net/rest/api/2/user?accountId=712020%3A9239bc1a-8f29-48d3-82af-820a9b0472d3",
+                "accountId": "712020:9239bc1a-8f29-48d3-82af-820a9b0472d3",
+                "avatarUrls": {
+                  "48x48": "https://secure.gravatar.com/avatar/b7b6e58a24ade646c47e971bb621250b?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Finitials%2FGS-2.png",
+                  "24x24": "https://secure.gravatar.com/avatar/b7b6e58a24ade646c47e971bb621250b?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Finitials%2FGS-2.png",
+                  "16x16": "https://secure.gravatar.com/avatar/b7b6e58a24ade646c47e971bb621250b?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Finitials%2FGS-2.png",
+                  "32x32": "https://secure.gravatar.com/avatar/b7b6e58a24ade646c47e971bb621250b?d=https%3A%2F%2Favatar-management--avatars.us-west-2.prod.public.atl-paas.net%2Finitials%2FGS-2.png"
+                },
+                "displayName": "Grishma Shah",
+                "active": true,
+                "timeZone": "Asia/Calcutta",
+                "accountType": "atlassian"
+              },
+              "customfield_10021": null,
+              "aggregateprogress": {
+                "progress": 0,
+                "total": 0
+              },
+              "customfield_10000": "{}",
+              "customfield_10001": null,
+              "priority": {
+                "self": "https://ai-testing-gs.atlassian.net/rest/api/2/priority/3",
+                "iconUrl": "https://ai-testing-gs.atlassian.net/images/icons/priorities/medium_new.svg",
+                "name": "Medium",
+                "id": "3"
+              },
+              "customfield_10026": null,
+              "labels": [],
+              "customfield_10017": null,
+              "environment": null,
+              "customfield_10019": "0|i0001j:",
+              "timeestimate": null,
+              "aggregatetimeoriginalestimate": null,
+              "versions": [],
+              "duedate": null,
+              "progress": {
+                "progress": 0,
+                "total": 0
+              },
+              "votes": {
+                "self": "https://ai-testing-gs.atlassian.net/rest/api/2/issue/KAN-8/votes",
+                "votes": 0,
+                "hasVoted": false
+              },
+              "issuelinks": [],
+              "assignee": null,
+              "updated": "2026-12-19T23:14:31.796+0530",
+              "status": {
+                "self": "https://ai-testing-gs.atlassian.net/rest/api/2/status/10000",
+                "description": "",
+                "iconUrl": "https://ai-testing-gs.atlassian.net/images/icons/statuses/generic.png",
+                "name": "To Do",
+                "id": "10000",
+                "statusCategory": {
+                  "self": "https://ai-testing-gs.atlassian.net/rest/api/2/statuscategory/2",
+                  "id": 2,
+                  "key": "new",
+                  "colorName": "blue-gray",
+                  "name": "New"
+                }
+              }
+            }
+          },
+          "changelog": {
+            "id": "10062",
+            "items": [
+              {
+                "field": "Status",
+                "fieldtype": "jira",
+                "fieldId": "status",
+                "from": null,
+                "fromString": null,
+                "to": "10000",
+                "toString": "To Do"
+              },
+              {
+                "field": "priority",
+                "fieldtype": "jira",
+                "fieldId": "priority",
+                "from": null,
+                "fromString": null,
+                "to": "3",
+                "toString": "Medium"
+              },
+              {
+                "field": "reporter",
+                "fieldtype": "jira",
+                "fieldId": "reporter",
+                "from": null,
+                "fromString": null,
+                "to": "712020:9239bc1a-8f29-48d3-82af-820a9b0472d3",
+                "toString": "Grishma Shah",
+                "tmpFromAccountId": null,
+                "tmpToAccountId": "712020:9239bc1a-8f29-48d3-82af-820a9b0472d3"
+              },
+              {
+                "field": "summary",
+                "fieldtype": "jira",
+                "fieldId": "summary",
+                "from": null,
+                "fromString": null,
+                "to": null,
+                "toString": "[Profile] Profile photo upload fails"
+              },
+              {
+                "field": "description",
+                "fieldtype": "jira",
+                "fieldId": "description",
+                "from": null,
+                "fromString": null,
+                "to": null,
+                "toString": "Description: When a user attempts to change their profile photo by uploading a 2 MB JPG file, the upload process fails and an error message is shown. This occurs in the Profile section of the application.\n\nEnvironment:\n- URL: Insufficient information to determine.\n- Browser / OS: Chrome / macOS\n- Build / Version: Insufficient information to determine.\n\nPreconditions: Insufficient information to determine.\n\nSteps to Reproduce:\n1. Open My Profile\n2. Click \"Change photo\"\n3. Choose a 2 MB JPG file\n\nExpected Result: the photo is updated.\n\nActual Result: an error \"Upload failed\" appears.\n\nSeverity: Major (Inference (low confidence))\nPriority: High (Inference (low confidence))\nLabels: qa-reported, profile\nAttachments / Logs: None provided"
+              }
+            ]
+          },
+          "triggeredByUser": "712020:9239bc1a-8f29-48d3-82af-820a9b0472d3"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get an issue": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Primary": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fallback": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Get Triaged Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Triaged Comments": {
+      "main": [
+        [
+          {
+            "node": "Update JIRA Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update JIRA Comments": {
+      "main": [
+        [
+          {
+            "node": "Update JIRA Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update JIRA Issue": {
+      "main": [
+        [
+          {
+            "node": "Chat Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Get an issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Reply": {
+      "main": [
+        [
+          {
+            "node": "Combine Replies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jira Trigger": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "fdf7a51e-b47b-43b2-a4d0-0526729311ea",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0189e359521ca9327f4b366f84c6f9de8985bcf8e803a2b31e79aafadf86bde3"
+  },
+  "nodeGroups": [],
+  "id": "jFRfGhtTVm0Vnbnk",
+  "tags": []
+}
