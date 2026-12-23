@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Job tracker</title>
+<meta name="claude:search" content="A simple Kanban job application tracker. Add jobs with company, role, LinkedIn link, resume used, salary and notes, then drag cards between Wishlist, Applied, Follow-up, Interview, Offer and Rejected columns. Data stays in the browser's IndexedDB; search, sort, edit, delete, switch dark mode, and export or import a JSON file. Similar to a minimal Trello board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--col:light-dark(#bfe3ee,#13303c);--card:light-dark(#fff,#18343f);--ink:light-dark(#13242e,#e6f1f4);--mut:light-dark(#4f6470,#9db4bd);--br:#a8551b;--acc:#d6127e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:16px 20px;border-bottom:3px solid var(--br)}
+h1{font-size:32px;line-height:1.05;margin:0 auto 0 0;font-weight:800}
+input,select,textarea,button{font:inherit;font-size:16px;color:inherit}
+input,select,textarea{background:var(--card);border:1px solid var(--mut);border-radius:6px;padding:10px;width:100%}
+button{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--ink);background:transparent;cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#q{width:220px}#sort{width:auto;min-height:44px}#theme{padding:0 12px;display:grid;place-items:center}
+.msg{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;display:none}
+main{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(240px,1fr);gap:12px;padding:16px 20px;overflow-x:auto;height:calc(100vh - 80px);min-height:420px}
+.c{background:var(--col);border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
+.c h2{font-size:16px;margin:0;padding:12px 14px;display:flex;justify-content:space-between}
+.c h2 span{color:var(--mut)}
+.c.over{outline:3px dashed var(--acc)}
+.l{flex:1;overflow-y:auto;padding:0 10px 10px;display:flex;flex-direction:column;gap:8px}
+.k{background:var(--card);border-radius:8px;padding:10px 12px;border-left:5px solid var(--s);cursor:grab;box-shadow:0 1px 2px #0002}
+.k b{display:block;font-size:17px}
+.k small{color:var(--mut);display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;margin-top:4px}
+.k .t{background:var(--col);padding:1px 8px;border-radius:99px;color:var(--ink)}
+.k a{color:var(--acc);font-weight:600}
+.k .x{display:flex;gap:6px;margin-top:8px}
+.k .x button{min-height:32px;padding:0 10px;font-size:13px}
+dialog{border:0;border-radius:12px;padding:20px;width:min(520px,94vw);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0008}
+form{display:grid;gap:10px}
+label{font-size:14px;font-weight:600;display:grid;gap:4px}
+.r{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.e{color:var(--acc);font-size:14px;min-height:1em}
+.f{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.note{font-size:13px;color:var(--mut);padding:0 20px 12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Job tracker</h1>
+  <input id="q" type="search" placeholder="Search company or role" aria-label="Search">
+  <select id="sort" aria-label="Sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Company A-Z</option></select>
+  <button id="exp">Export</button>
+  <button id="imp">Import</button>
+  <input id="file" type="file" accept=".json,application/json" hidden>
+  <button id="theme" aria-label="Toggle dark mode" title="Toggle dark mode"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path id="ti" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+  <button class="p" id="add">+ Add job</button>
+</header>
+<main id="board"></main>
+<p class="note">Saved in this browser only (IndexedDB). Use Export to save a backup file and Import to load it back.</p>
+<p class="msg" id="msg" role="status"></p>
+
+<dialog id="dlg">
+  <form id="frm" novalidate>
+    <h2 id="dt" style="margin:0">Add job</h2>
+    <div class="r">
+      <label>Company *<input id="company"></label>
+      <label>Role *<input id="role"></label>
+    </div>
+    <label>LinkedIn job URL<input id="url" type="url" placeholder="https://www.linkedin.com/jobs/…"></label>
+    <div class="r">
+      <label>Resume used<input id="resume" list="resumes" placeholder="QA_Lead_Resume"></label>
+      <label>Salary range<input id="salary" placeholder="₹25-30 LPA"></label>
+    </div>
+    <div class="r">
+      <label>Date applied<input id="date" type="date"></label>
+      <label>Status<select id="status"></select></label>
+    </div>
+    <label>Notes<textarea id="notes" rows="3" placeholder="Recruiter, referral…"></textarea></label>
+    <div class="e" id="err"></div>
+    <div class="f"><button type="button" id="cancel">Cancel</button><button class="p">Save</button></div>
+  </form>
+  <datalist id="resumes"></datalist>
+</dialog>
+
+<dialog id="del">
+  <p id="dmsg"></p>
+  <div class="f"><button id="dno">Cancel</button><button class="p" id="dyes">Delete</button></div>
+</dialog>
+
+
+<script>
+{
+const COLS=[['wishlist','Wishlist','#7b8a93'],['applied','Applied','#1d6fd8'],['followup','Follow-up','#a8551b'],['interview','Interview','#d6127e'],['offer','Offer','#1f9d55'],['rejected','Rejected','#5a5a5a']];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const days=s=>{if(!s)return'';const[y,m,d]=s.split('-').map(Number);const n=Math.round((new Date().setHours(0,0,0,0)-new Date(y,m-1,d))/864e5);return n<=0?'today':n+'d ago'};
+
+const SORTS={new:(a,b)=>(b.date||'').localeCompare(a.date||''),old:(a,b)=>(a.date||'9999').localeCompare(b.date||'9999'),az:(a,b)=>a.company.localeCompare(b.company,undefined,{sensitivity:'base'})};
+let jobs=[],db=null,editId=null,delId=null;
+
+// IndexedDB (falls back to memory if unavailable)
+const open=()=>new Promise(r=>{try{const q=indexedDB.open('jobtracker',1);q.onupgradeneeded=()=>q.result.createObjectStore('jobs',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
+const tx=(mode,fn)=>new Promise(r=>{if(!db)return r();const t=db.transaction('jobs',mode),s=t.objectStore('jobs'),q=fn(s);t.oncomplete=()=>r(q?.result);t.onerror=()=>r()});
+const put=j=>tx('readwrite',s=>s.put(j));
+const remove=id=>tx('readwrite',s=>s.delete(id));
+
+function render(){
+  const f=$('q').value.trim().toLowerCase();
+  const list=jobs.filter(j=>!f||(j.company+' '+j.role).toLowerCase().includes(f)).sort(SORTS[$('sort').value]||SORTS.new);
+  $('board').innerHTML=COLS.map(([k,n,c])=>{const cs=list.filter(j=>j.status===k);return `<section class="c" data-s="${k}"><h2>${n}<span>${cs.length}</span></h2><div class="l">${cs.map(j=>`
+    <article class="k" draggable="true" data-id="${esc(j.id)}" style="--s:${c}">
+      <b>${esc(j.company)}</b>${esc(j.role)}
+      <small>${j.resume?`<span class="t">${esc(j.resume)}</span>`:''}${j.date?`<span>${days(j.date)}</span>`:''}${j.salary?`<span>${esc(j.salary)}</span>`:''}${/^https?:\/\//.test(j.url||'')?`<a href="${esc(j.url)}" target="_blank" rel="noopener">LinkedIn ↗</a>`:''}</small>
+      <div class="x"><button data-a="edit">Edit</button><button data-a="del">Delete</button></div>
+    </article>`).join('')}</div></section>`}).join('');
+  $('resumes').innerHTML=[...new Set(jobs.map(j=>j.resume).filter(Boolean))].map(r=>`<option value="${esc(r)}">`).join('');
+}
+
+const F=['company','role','url','resume','date','salary','status','notes'];
+$('status').innerHTML=COLS.map(([k,n])=>`<option value="${k}">${n}</option>`).join('');
+
+function openForm(j){
+  editId=j?.id||null;$('dt').textContent=j?'Edit job':'Add job';$('err').textContent='';
+  const v=j||{status:'applied',date:today()};F.forEach(k=>$(k).value=v[k]||'');
+  $('dlg').showModal();$('company').focus();
+}
+
+$('add').onclick=()=>openForm();
+$('cancel').onclick=()=>$('dlg').close();
+$('frm').onsubmit=async e=>{
+  e.preventDefault();
+  const j={};F.forEach(k=>j[k]=$(k).value.trim());
+  if(!j.company||!j.role)return $('err').textContent='Company and role are required.';
+  if(j.url&&!/^https?:\/\//.test(j.url))return $('err').textContent='URL must start with http:// or https://';
+  j.id=editId||crypto.randomUUID?.()||String(Date.now());
+  const i=jobs.findIndex(x=>x.id===j.id);i<0?jobs.push(j):jobs[i]=j;
+  await put(j);$('dlg').close();$('frm').reset();render();
+};
+
+$('board').onclick=e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const j=jobs.find(x=>x.id===b.closest('.k').dataset.id);
+  if(b.dataset.a==='edit')openForm(j);
+  else{delId=j.id;$('dmsg').textContent=`Delete ${j.company} – ${j.role}?`;$('del').showModal()}
+};
+$('dno').onclick=()=>$('del').close();
+$('dyes').onclick=async()=>{jobs=jobs.filter(j=>j.id!==delId);await remove(delId);$('del').close();render()};
+
+// drag and drop
+let drag=null;
+$('board').addEventListener('dragstart',e=>{const k=e.target.closest('.k');if(k){drag=k.dataset.id;e.dataTransfer.setData('text/plain',drag)}});
+$('board').addEventListener('dragover',e=>{const c=e.target.closest('.c');if(c&&drag){e.preventDefault();document.querySelectorAll('.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')}});
+$('board').addEventListener('dragleave',e=>{const c=e.target.closest('.c');if(c&&!c.contains(e.relatedTarget))c.classList.remove('over')});
+$('board').addEventListener('drop',async e=>{const c=e.target.closest('.c');if(!c||!drag)return;e.preventDefault();const j=jobs.find(x=>x.id===drag);drag=null;if(j&&j.status!==c.dataset.s){j.status=c.dataset.s;await put(j)}render()});
+$('board').addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'))});
+
+$('q').oninput=render;
+$('sort').onchange=()=>{try{localStorage.setItem('jt-sort',$('sort').value)}catch{}render()};
+try{const v=localStorage.getItem('jt-sort');if(v in SORTS)$('sort').value=v}catch{}
+
+// toast
+let mt;const say=t=>{$('msg').textContent=t;$('msg').style.display='block';clearTimeout(mt);mt=setTimeout(()=>$('msg').style.display='none',2500)};
+
+// dark mode
+const MOON='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',SUN='M12 4V2M12 22v-2M4 12H2M22 12h-2M5 5 3.6 3.6M20.4 20.4 19 19M5 19l-1.4 1.4M20.4 3.6 19 5M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z';
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+const setTheme=t=>{document.documentElement.dataset.theme=t;$('ti').setAttribute('d',t==='dark'?SUN:MOON)};
+try{const t=localStorage.getItem('jt-theme');if(t)setTheme(t);else $('ti').setAttribute('d',isDark()?SUN:MOON)}catch{}
+$('theme').onclick=()=>{const t=isDark()?'light':'dark';setTheme(t);try{localStorage.setItem('jt-theme',t)}catch{}};
+
+// export / import
+$('exp').onclick=async()=>{
+  const data=JSON.stringify(jobs,null,2),filename=`jobs-${today()}.json`;
+  try{
+    const d=window.claude?.use&&await Promise.race([window.claude.use('downloads'),new Promise(r=>setTimeout(()=>r(null),3000))]);
+    if(d){await d.save({filename,data});return say('Exported '+jobs.length+' jobs.')}
+  }catch{return say('Export was cancelled.')}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  say('Exported '+jobs.length+' jobs.');
+};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const f=$('file').files[0];$('file').value='';if(!f)return;
+  try{const d=JSON.parse(await f.text());if(!Array.isArray(d))throw 0;
+    jobs=d.filter(j=>j&&j.company&&j.role).map(j=>({...j,id:String(j.id||crypto.randomUUID?.()||Math.random()),status:COLS.some(c=>c[0]===j.status)?j.status:'wishlist'}));
+    await tx('readwrite',s=>s.clear());for(const j of jobs)await put(j);render();say('Imported '+jobs.length+' jobs.');
+  }catch{say('That file is not a valid job tracker export.')}
+};
+
+(async()=>{
+  db=await open();
+  jobs=(await tx('readonly',s=>s.getAll()))||[];
+  let seeded=false;try{seeded=!!localStorage.getItem('jt-seeded')}catch{}
+  if(!jobs.length&&!seeded){
+    jobs=[
+      {id:'s1',company:'Acme Cloud',role:'Senior QA Engineer',resume:'QA_Lead_Resume',status:'applied',date:today(),salary:'₹25-30 LPA',url:'',notes:'Sample card'},
+      {id:'s2',company:'Northwind',role:'SDET',resume:'SDE_Resume_v3',status:'interview',date:today(),salary:'',url:'',notes:'Sample card'},
+      {id:'s3',company:'Globex',role:'Test Automation Lead',resume:'',status:'wishlist',date:'',salary:'$150-180K',url:'',notes:'Sample card'}
+    ];
+    for(const j of jobs)await put(j);
+    try{localStorage.setItem('jt-seeded','1')}catch{}
+  }
+  render();
+})();
+}
+</script>
+</body>
+</html>
